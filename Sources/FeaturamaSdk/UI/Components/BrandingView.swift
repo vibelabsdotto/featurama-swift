@@ -22,5 +22,7 @@ struct BrandingView: View {
             .clipShape(RoundedRectangle(cornerRadius: 20))
             .shadow(color: .black.opacity(0.1), radius: 3, y: 2)
         }
+        // Larger text would run under the add button.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }

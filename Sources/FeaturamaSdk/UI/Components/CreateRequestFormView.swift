@@ -105,12 +105,14 @@ struct CreateRequestFormView: View {
                         Text(submissionError).foregroundColor(.red)
                     }
                     TextField(strings.titlePlaceholder, text: $title)
+                        .accessibilityLabel(strings.titlePlaceholder)
                         .textFieldStyle(.plain)
                         .padding(14)
                         .background(RoundedRectangle(cornerRadius: 8).fill(theme.secondary))
                         .foregroundColor(theme.text)
 
                     TextField(strings.descriptionPlaceholder, text: $description, axis: .vertical)
+                        .accessibilityLabel(strings.descriptionPlaceholder)
                         .textFieldStyle(.plain)
                         .lineLimit(3...6)
                         .padding(14)
@@ -120,6 +122,7 @@ struct CreateRequestFormView: View {
                     if emailCollection != .none {
                         VStack(alignment: .leading, spacing: 4) {
                             TextField(strings.emailPlaceholder, text: $email)
+                                .accessibilityLabel(strings.emailPlaceholder)
                                 .textFieldStyle(.plain)
                                 #if canImport(UIKit) && !os(watchOS)
                                 .keyboardType(.emailAddress)

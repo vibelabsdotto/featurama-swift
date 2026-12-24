@@ -17,6 +17,7 @@ struct AddCommentFormView: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
             TextField(strings.commentPlaceholder, text: $content, axis: .vertical)
+                .accessibilityLabel(strings.commentPlaceholder)
                 .textFieldStyle(.plain)
                 .lineLimit(1...4)
                 .padding(.horizontal, 12)

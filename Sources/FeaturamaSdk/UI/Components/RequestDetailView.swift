@@ -173,6 +173,7 @@ struct RequestDetailView: View {
                                 .scaledFont(13)
                                 .foregroundColor(theme.textSecondary)
                         }
+                        .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 24)
                     } else {
