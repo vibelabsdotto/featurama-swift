@@ -16,6 +16,8 @@ Wir nutzen [Semantic Versioning](https://semver.org/):
 - **Minor** (0.x.0): Neue Features, abwärtskompatibel
 - **Major** (x.0.0): Breaking Changes
 
+In `CHANGELOG.md` muss ein Abschnitt für die Version stehen, und die Installationszeile im README nennt sie.
+
 ### 2. Tag erstellen und pushen
 
 ```bash
