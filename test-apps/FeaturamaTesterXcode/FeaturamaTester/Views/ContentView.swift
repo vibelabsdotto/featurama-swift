@@ -5,6 +5,11 @@ struct ContentView: View {
     @EnvironmentObject var config: Config
     @Environment(\.colorScheme) private var colorScheme
     @State private var showFeaturama = false
+    @State private var showSupport = false
+    @State private var unreadCount = 0
+    @AppStorage("tester_is_paying") private var isPaying = false
+
+    static let accent = Color(red: 0.0, green: 0.8, blue: 0.65)
 
     private var isDark: Bool { colorScheme == .dark }
 
@@ -24,13 +29,29 @@ struct ContentView: View {
     var body: some View {
         if config.isConfigured {
             NavigationStack {
-                VStack {
+                VStack(spacing: 16) {
                     Button("Feature Requests") {
                         showFeaturama = true
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .tint(Color(red: 0.0, green: 0.8, blue: 0.65))
+                    Button("Support") {
+                        showSupport = true
+                    }
+                    Text("Unread: \(unreadCount)")
+                        .foregroundStyle(.secondary)
+                    Toggle("Paying user", isOn: $isPaying)
+                        .fixedSize()
+                        .onChange(of: isPaying) {
+                            FeaturamaSdk.identify(
+                                isPaying: isPaying, plan: isPaying ? "yearly" : nil,
+                                attributes: ["source": "tester"], clearing: isPaying ? [] : [.plan]
+                            )
+                        }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .tint(Self.accent)
+                .task(id: showSupport || showFeaturama) {
+                    unreadCount = (try? await FeaturamaSdk.getUnreadSupportCount()) ?? 0
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .toolbar {
@@ -45,10 +66,13 @@ struct ContentView: View {
                 }
                 .sheet(isPresented: $showFeaturama) {
                     FeaturamaView(
-                        accentColor: Color(red: 0.0, green: 0.8, blue: 0.65),
+                        accentColor: Self.accent,
                         theme: mintTheme,
                         onClose: { showFeaturama = false }
                     )
+                }
+                .sheet(isPresented: $showSupport) {
+                    FeaturamaSupportView(accentColor: Self.accent, theme: mintTheme)
                 }
             }
         } else {
