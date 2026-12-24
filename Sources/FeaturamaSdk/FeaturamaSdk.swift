@@ -45,14 +45,16 @@ public final class FeaturamaSdk: @unchecked Sendable {
         baseURL: URL = Configuration.defaultBaseURL,
         timeoutInterval: TimeInterval = Configuration.defaultTimeoutInterval,
         appVersion: String? = nil,
-        appBuild: String? = nil
+        appBuild: String? = nil,
+        requestsPushPermission: Bool = true
     ) throws {
         let configuration = try Configuration(
             apiKey: apiKey,
             baseURL: baseURL,
             timeoutInterval: timeoutInterval,
             appVersion: appVersion,
-            appBuild: appBuild
+            appBuild: appBuild,
+            requestsPushPermission: requestsPushPermission
         )
         configure(with: configuration)
     }
@@ -60,9 +62,12 @@ public final class FeaturamaSdk: @unchecked Sendable {
     /// Configures the SDK with a Configuration object
     /// - Parameter configuration: The SDK configuration
     public static func configure(with configuration: Configuration) {
+        let client = FeaturamaSdkClient(configuration: configuration)
         state.lock.lock()
-        defer { state.lock.unlock() }
-        state.client = FeaturamaSdkClient(configuration: configuration)
+        state.client = client
+        state.lock.unlock()
+        UserIdentity.flush()
+        Task { @MainActor in await PushRegistration.shared.sync() }
     }
 
     /// Resets the SDK, clearing the shared client instance
@@ -89,6 +94,7 @@ extension FeaturamaSdk {
     /// Fetches project configuration using the shared client
     public static func getConfig() async throws -> ProjectConfig {
         guard let client = shared else { throw FeaturamaSdkError.invalidApiKey }
+        UserIdentity.flush()
         return try await client.getConfig()
     }
 
@@ -103,7 +109,10 @@ extension FeaturamaSdk {
     /// Creates a new feature request using the shared client
     public static func createRequest(_ createRequest: CreateFeatureRequest) async throws -> FeatureRequest {
         guard let client = shared else { throw FeaturamaSdkError.invalidApiKey }
-        return try await client.createRequest(createRequest)
+        UserIdentity.flush()
+        let created = try await client.createRequest(createRequest)
+        Task { @MainActor in await PushRegistration.shared.userDidWrite() }
+        return created
     }
 
     /// Updates an existing feature request using the shared client
@@ -162,5 +171,123 @@ extension FeaturamaSdk {
     public static func toggleCommentVote(requestId: String, commentId: String, voterIdentifier: String) async throws -> Comment {
         guard let client = shared else { throw FeaturamaSdkError.invalidApiKey }
         return try await client.toggleCommentVote(requestId: requestId, commentId: commentId, voterIdentifier: voterIdentifier)
+    }
+
+    // MARK: User
+
+    /// Tells the project who the user is, for example whether they pay.
+    ///
+    /// ```swift
+    /// FeaturamaSdk.identify(isPaying: true, plan: "yearly", customerId: Purchases.shared.appUserID)
+    /// ```
+    ///
+    /// Call it any time, also before `configure` and again whenever a value changes. It returns
+    /// immediately. When the server cannot be reached, the SDK keeps the data and sends it on next use.
+    ///
+    /// - Parameters:
+    ///   - identifier: Your user ID. The SDK remembers it and uses it for requests, votes and support
+    ///     in all views that do not get their own `submitterIdentifier`. Nil keeps the current one,
+    ///     initially a device ID. An empty string returns to the device ID, for example after sign-out.
+    ///   - isPaying: Whether the user pays. A hint for you in the dashboard, not an entitlement check.
+    ///   - plan: Plan name, at most 100 characters.
+    ///   - customerId: ID at RevenueCat, Superwall, Adapty or Stripe, at most 200 characters.
+    ///   - name: Display name.
+    ///   - email: Email address. Support replies go there when no push notification can be delivered.
+    ///   - attributes: Up to 20 custom values. Replaces all previous attributes.
+    ///   - clearing: Fields to remove. All other fields that are nil stay unchanged.
+    public static func identify(
+        identifier: String? = nil,
+        isPaying: Bool? = nil,
+        plan: String? = nil,
+        customerId: String? = nil,
+        name: String? = nil,
+        email: String? = nil,
+        attributes: [String: UserAttribute]? = nil,
+        clearing: Set<UpdateUserRequest.Field> = []
+    ) {
+        if let identifier { UserIdentity.setIdentifier(identifier) }
+        UserIdentity.enqueue(UpdateUserRequest(
+            identifier: UserIdentity.resolve(),
+            isPaying: isPaying,
+            plan: plan,
+            customerId: customerId,
+            name: name,
+            email: email,
+            attributes: attributes,
+            clearing: clearing
+        ))
+        UserIdentity.flush()
+    }
+
+    // MARK: Uploads
+
+    /// Prepares an image and uploads it using the shared client.
+    ///
+    /// Scales the image down to 2048 pixels and converts it to JPEG without metadata such as the
+    /// location. GIFs stay as they are.
+    /// - Parameter data: An image in any format the system can read, including HEIC.
+    /// - Returns: The attachment ID for `CreateFeatureRequest` or `SendSupportMessageRequest`.
+    public static func uploadImage(_ data: Data) async throws -> String {
+        guard let client = shared else { throw FeaturamaSdkError.invalidApiKey }
+        let image = try await PreparedImage.prepare(data)
+        return try await client.uploadImage(image.data, contentType: image.contentType)
+    }
+
+    // MARK: Support
+
+    /// Fetches the support conversation using the shared client. Never marks messages as read.
+    public static func getSupportConversation(after cursor: String? = nil) async throws -> SupportConversationPage {
+        guard let client = shared else { throw FeaturamaSdkError.invalidApiKey }
+        return try await client.getSupportConversation(after: cursor)
+    }
+
+    /// Sends a support message using the shared client
+    public static func sendSupportMessage(_ input: SendSupportMessageRequest) async throws -> SupportMessageResult {
+        guard let client = shared else { throw FeaturamaSdkError.invalidApiKey }
+        UserIdentity.flush()
+        let result = try await client.sendSupportMessage(input)
+        Task { @MainActor in await PushRegistration.shared.userDidWrite() }
+        return result
+    }
+
+    /// Marks all developer messages as read using the shared client
+    public static func markSupportRead() async throws {
+        guard let client = shared else { throw FeaturamaSdkError.invalidApiKey }
+        try await client.markSupportRead()
+    }
+
+    /// Number of unread developer messages, for a badge in your own UI
+    public static func getUnreadSupportCount() async throws -> Int {
+        guard let client = shared else { throw FeaturamaSdkError.invalidApiKey }
+        return try await client.getUnreadSupportCount()
+    }
+
+    // MARK: Push
+
+    /// Hands the APNs device token to the SDK.
+    ///
+    /// Call it from `application(_:didRegisterForRemoteNotificationsWithDeviceToken:)`. The SDK detects
+    /// the sandbox or production environment and registers the token once the user allowed
+    /// notifications. Not needed with `FeaturamaAppDelegate`.
+    public static func registerPushToken(_ deviceToken: Data) {
+        Task { @MainActor in await PushRegistration.shared.receive(deviceToken) }
+    }
+
+    /// Removes the APNs token of this installation from the server
+    public static func unregisterPushToken() async throws {
+        try await PushRegistration.shared.unregister()
+    }
+
+    /// Opens the chat or the feature request of a tapped notification.
+    ///
+    /// Call it from `userNotificationCenter(_:didReceive:)` with
+    /// `response.notification.request.content.userInfo`. The view with
+    /// `featuramaNotificationHandler()` presents the screen, also after a cold start.
+    /// - Returns: False when the notification does not come from Featurama.
+    @discardableResult
+    public static func handleNotificationTap(userInfo: [AnyHashable: Any]) -> Bool {
+        guard let notification = FeaturamaNotification(userInfo: userInfo) else { return false }
+        Task { @MainActor in NotificationRouter.shared.destination = notification }
+        return true
     }
 }

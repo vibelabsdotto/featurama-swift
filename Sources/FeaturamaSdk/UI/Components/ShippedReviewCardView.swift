@@ -17,10 +17,10 @@ struct ShippedReviewCardView: View {
                 Button(action: onPress) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(shipped.isOwn ? strings.shippedTitleOwn : strings.shippedTitleVoted)
-                            .font(.system(size: 16, weight: .semibold))
+                            .scaledFont(16, .semibold)
                             .foregroundColor(theme.text)
                         Text(strings.shippedBody.replacingOccurrences(of: "{title}", with: shipped.request.title))
-                            .font(.system(size: 13))
+                            .scaledFont(13)
                             .foregroundColor(theme.textSecondary)
                             .lineLimit(2)
                     }
@@ -31,7 +31,7 @@ struct ShippedReviewCardView: View {
 
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .semibold))
+                        .scaledFont(13, .semibold)
                         .foregroundColor(theme.textSecondary)
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
@@ -42,18 +42,24 @@ struct ShippedReviewCardView: View {
 
             Button {
                 openFailed = false
+                #if os(watchOS)
+                openURL(storeURL)
+                #else
                 openURL(storeURL) { accepted in openFailed = !accepted }
+                #endif
             } label: {
                 Text(strings.rateApp)
-                    .font(.system(size: 14, weight: .semibold))
+                    .scaledFont(14, .semibold)
                     .foregroundColor(theme.accent)
                     .frame(minHeight: 44)
             }
             .buttonStyle(.plain)
+            .accessibilityRemoveTraits(.isButton)
+            .accessibilityAddTraits(.isLink)
 
             if openFailed {
                 Text(strings.rateOpenError)
-                    .font(.system(size: 13))
+                    .scaledFont(13)
                     .foregroundColor(theme.text)
                     .padding(.bottom, 8)
             }

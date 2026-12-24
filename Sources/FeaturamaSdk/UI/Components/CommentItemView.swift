@@ -20,12 +20,12 @@ struct CommentItemView: View {
             // Header: author + developer badge + time
             HStack(spacing: 6) {
                 Text(displayName)
-                    .font(.system(size: 13, weight: .semibold))
+                    .scaledFont(13, .semibold)
                     .foregroundColor(theme.text)
 
                 if isDeveloper {
                     Text(strings.developerBadge)
-                        .font(.system(size: 10, weight: .bold))
+                        .scaledFont(10, .bold)
                         .foregroundColor(theme.accentForeground)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
@@ -34,14 +34,14 @@ struct CommentItemView: View {
 
                 Spacer()
 
-                Text(RelativeTimeFormatter.format(comment.createdAt))
-                    .font(.system(size: 12))
+                Text(FeaturamaDateFormat.short(comment.createdAt, languageCode: strings.languageCode))
+                    .scaledFont(12)
                     .foregroundColor(theme.textSecondary)
             }
 
             // Content
             Text(comment.content)
-                .font(.system(size: 14))
+                .scaledFont(14)
                 .foregroundColor(theme.text)
                 .lineSpacing(3)
 
@@ -53,16 +53,17 @@ struct CommentItemView: View {
                             .tint(theme.accent)
                     } else {
                         Image(systemName: "chevron.up")
-                            .font(.system(size: 11, weight: .semibold))
+                            .scaledFont(11, .semibold)
                             .foregroundColor(theme.textSecondary)
                         Text("\(comment.voteCount)")
-                            .font(.system(size: 12, weight: .semibold))
+                            .scaledFont(12, .semibold)
                             .foregroundColor(theme.textSecondary)
                     }
                 }
             }
             .buttonStyle(.plain)
             .disabled(isVoting)
+            .accessibilityLabel("\(strings.voteComment), \(comment.voteCount)")
             .padding(.top, 4)
         }
         .padding(.vertical, 12)

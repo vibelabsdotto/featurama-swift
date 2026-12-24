@@ -25,7 +25,7 @@ struct FeaturamaRequestListView<Header: View>: View {
             Spacer()
             VStack(spacing: 16) {
                 Text(strings.error)
-                    .font(.system(size: 16, weight: .medium))
+                    .scaledFont(16, .medium)
                     .foregroundColor(theme.textSecondary)
                 Button {
                     Task { await onRefresh() }
@@ -43,10 +43,10 @@ struct FeaturamaRequestListView<Header: View>: View {
             Spacer()
             VStack(spacing: 8) {
                 Text(strings.empty)
-                    .font(.system(size: 16, weight: .medium))
+                    .scaledFont(16, .medium)
                     .foregroundColor(theme.textSecondary)
                 Text(strings.emptyHint)
-                    .font(.system(size: 14))
+                    .scaledFont(14)
                     .foregroundColor(theme.textSecondary)
             }
             Spacer()

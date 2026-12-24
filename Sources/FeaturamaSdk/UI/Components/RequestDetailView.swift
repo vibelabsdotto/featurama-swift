@@ -24,7 +24,7 @@ struct RequestDetailView: View {
         case .roadmap: return strings.badgePlanned
         case .inProgress: return strings.filterInProgress
         case .done: return strings.filterDone
-        case .declined: return "Declined"
+        case .declined: return strings.badgeDeclined
         }
     }
 
@@ -42,16 +42,18 @@ struct RequestDetailView: View {
             HStack(spacing: 8) {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 17, weight: .semibold))
+                        .scaledFont(17, .semibold)
                         .foregroundColor(theme.text)
                 }
                 .frame(width: 44, height: 44)
                 .buttonStyle(.plain)
+                .accessibilityLabel(strings.back)
 
                 Text(request.title)
-                    .font(.system(size: 17, weight: .semibold))
+                    .scaledFont(17, .semibold)
                     .foregroundColor(theme.text)
                     .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity)
 
                 if isOwner {
@@ -76,14 +78,14 @@ struct RequestDetailView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     // Title
                     Text(request.title)
-                        .font(.system(size: 20, weight: .bold))
+                        .scaledFont(20, .bold)
                         .foregroundColor(theme.text)
                         .padding(.bottom, 8)
 
                     // Badge row
                     HStack(spacing: 8) {
                         Text(statusLabel)
-                            .font(.system(size: 12, weight: .semibold))
+                            .scaledFont(12, .semibold)
                             .foregroundColor(theme.accent)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 3)
@@ -91,7 +93,7 @@ struct RequestDetailView: View {
 
                         if !request.isApproved {
                             Text(strings.pendingReview)
-                                .font(.system(size: 12, weight: .semibold))
+                                .scaledFont(12, .semibold)
                                 .foregroundColor(theme.warningText)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 3)
@@ -103,10 +105,17 @@ struct RequestDetailView: View {
                     // Description
                     if !request.description.isEmpty {
                         Text(request.description)
-                            .font(.system(size: 15))
+                            .scaledFont(15)
                             .foregroundColor(theme.textSecondary)
                             .lineSpacing(4)
                             .padding(.bottom, 16)
+                    }
+
+                    if !request.attachments.isEmpty {
+                        ImageGridView(
+                            theme: theme, strings: strings, images: request.attachments.map(DisplayImage.remote)
+                        )
+                        .padding(.bottom, 16)
                     }
 
                     // Vote button
@@ -117,10 +126,10 @@ struct RequestDetailView: View {
                                     .tint(voteColor)
                             } else {
                                 Image(systemName: "chevron.up")
-                                    .font(.system(size: 14, weight: .bold))
+                                    .scaledFont(14, .bold)
                                     .foregroundColor(voteColor)
                                 Text("\(request.voteCount)")
-                                    .font(.system(size: 15, weight: .bold))
+                                    .scaledFont(15, .bold)
                                     .foregroundColor(voteColor)
                             }
                         }
@@ -130,6 +139,8 @@ struct RequestDetailView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(isVotingRequest || !request.isApproved)
+                    .accessibilityLabel("\(strings.vote), \(request.voteCount)")
+                    .accessibilityAddTraits(request.hasVoted ? .isSelected : [])
 
                     // Divider
                     Rectangle()
@@ -139,7 +150,7 @@ struct RequestDetailView: View {
 
                     // Comments section
                     Text("\(strings.comments) (\(comments.count))")
-                        .font(.system(size: 16, weight: .semibold))
+                        .scaledFont(16, .semibold)
                         .foregroundColor(theme.text)
                         .padding(.bottom, 12)
 
@@ -156,10 +167,10 @@ struct RequestDetailView: View {
                     } else if comments.isEmpty {
                         VStack(spacing: 4) {
                             Text(strings.noComments)
-                                .font(.system(size: 14, weight: .medium))
+                                .scaledFont(14, .medium)
                                 .foregroundColor(theme.textSecondary)
                             Text(strings.noCommentsHint)
-                                .font(.system(size: 13))
+                                .scaledFont(13)
                                 .foregroundColor(theme.textSecondary)
                         }
                         .frame(maxWidth: .infinity)
@@ -179,9 +190,9 @@ struct RequestDetailView: View {
                 .padding(16)
                 .padding(.bottom, 24)
             }
-            .scrollDismissesKeyboard(.interactively)
+            .dismissesKeyboardOnScroll()
             .onTapGesture {
-                #if canImport(UIKit)
+                #if canImport(UIKit) && !os(watchOS)
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 #endif
             }

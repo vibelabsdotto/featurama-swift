@@ -4,14 +4,17 @@ struct CreateRequestFormView: View {
     let theme: FeaturamaTheme
     let strings: FeaturamaStrings
     let emailCollection: ProjectConfig.EmailCollection
-    let onSubmit: (String, String, String?) async throws -> Void
+    let onSubmit: (String, String, String?, [String]) async throws -> Void
     var request: FeatureRequest? = nil
+    /// Nil hides the image button.
+    var uploads: ProjectConfig.Uploads? = nil
     let onCancel: () -> Void
 
     @State private var submissionError: String?
     @State private var title = ""
     @State private var description = ""
     @State private var email = ""
+    @State private var images: [DraftImage] = []
     @State private var isSubmitting = false
     @State private var emailTouched = false
     @State private var showEmailSkipAlert = false
@@ -51,7 +54,7 @@ struct CreateRequestFormView: View {
             HStack(spacing: 8) {
                 Button(action: onCancel) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 16, weight: .semibold))
+                        .scaledFont(16, .semibold)
                         .foregroundColor(theme.text)
                 }
                 .frame(width: 44, height: 44)
@@ -60,7 +63,7 @@ struct CreateRequestFormView: View {
                 .accessibilityLabel(strings.cancel)
 
                 Text(request == nil ? strings.newRequest : strings.editRequest)
-                    .font(.system(size: 17, weight: .semibold))
+                    .scaledFont(17, .semibold)
                     .foregroundColor(theme.text)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity)
@@ -78,7 +81,7 @@ struct CreateRequestFormView: View {
                             .tint(theme.accentForeground)
                     } else {
                         Text(strings.submit)
-                            .font(.system(size: 14, weight: .semibold))
+                            .scaledFont(14, .semibold)
                             .foregroundColor(isValid ? theme.accentForeground : theme.textSecondary)
                     }
                 }
@@ -118,7 +121,7 @@ struct CreateRequestFormView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             TextField(strings.emailPlaceholder, text: $email)
                                 .textFieldStyle(.plain)
-                                #if canImport(UIKit)
+                                #if canImport(UIKit) && !os(watchOS)
                                 .keyboardType(.emailAddress)
                                 .textInputAutocapitalization(.never)
                                 #endif
@@ -132,16 +135,33 @@ struct CreateRequestFormView: View {
 
                             if let error = emailError, emailTouched {
                                 Text(error)
-                                    .font(.system(size: 12))
+                                    .scaledFont(12)
                                     .foregroundColor(.red)
                                     .padding(.horizontal, 4)
                             } else {
                                 Text(emailCollection == .required ? strings.emailRequired : strings.emailEncouragement)
-                                    .font(.system(size: 12))
+                                    .scaledFont(12)
                                     .foregroundColor(theme.textSecondary)
                                     .padding(.horizontal, 4)
                             }
                         }
+                    }
+
+                    if let uploads, uploads.enabled {
+                        HStack(spacing: 8) {
+                            ImagePickerButton(theme: theme, strings: strings, uploads: uploads, images: $images)
+                            if images.isEmpty {
+                                // The button next to it carries the same text for VoiceOver.
+                                Text(strings.addImages)
+                                    .scaledFont(14)
+                                    .foregroundColor(theme.textSecondary)
+                                    .accessibilityHidden(true)
+                            } else {
+                                DraftImagesView(theme: theme, strings: strings, images: $images)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .disabled(isSubmitting)
                     }
                 }
                 .padding(16)
@@ -168,14 +188,23 @@ struct CreateRequestFormView: View {
         Task {
             defer { isSubmitting = false }
             submissionError = nil
+            // Keeps the IDs of finished uploads for the next attempt.
+            var uploading = images
+            defer { images = uploading }
             do {
+                let attachmentIds = try await FeaturamaSdk.shared?.upload(&uploading) ?? []
                 try await onSubmit(
                     trimmedTitle,
                     description.trimmingCharacters(in: .whitespacesAndNewlines),
-                    trimmedEmail.isEmpty ? nil : trimmedEmail
+                    trimmedEmail.isEmpty ? nil : trimmedEmail,
+                    attachmentIds
                 )
             } catch {
-                submissionError = error.localizedDescription
+                // Uploads expire, so rejected attachments need a fresh upload.
+                if case FeaturamaSdkError.httpError(statusCode: 400, message: _) = error {
+                    for index in uploading.indices { uploading[index].attachmentId = nil }
+                }
+                submissionError = strings.message(for: error)
             }
         }
     }

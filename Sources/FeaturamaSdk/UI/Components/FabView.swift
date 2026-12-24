@@ -7,7 +7,7 @@ struct FabView: View {
     var body: some View {
         Button(action: onPress) {
             Image(systemName: "plus")
-                .font(.system(size: 24, weight: .semibold))
+                .scaledFont(24, .semibold)
                 .foregroundColor(theme.accentForeground)
         }
         .frame(width: 56, height: 56)

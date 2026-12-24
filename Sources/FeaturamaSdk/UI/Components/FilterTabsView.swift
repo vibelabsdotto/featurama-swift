@@ -22,8 +22,11 @@ struct FilterTabsView: View {
                     activeFilter = filter.key
                 } label: {
                     Text(filter.label)
-                        .font(.system(size: 14, weight: .medium))
+                        .scaledFont(14, .medium)
                         .foregroundColor(isActive ? theme.text : theme.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .padding(.horizontal, 2)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                         .background(
@@ -37,6 +40,7 @@ struct FilterTabsView: View {
                         )
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isActive ? .isSelected : [])
             }
         }
         .padding(4)

@@ -36,7 +36,7 @@ struct AddCommentFormView: View {
                         try await onSubmit(trimmedContent)
                         content = ""
                     } catch {
-                        submissionError = error.localizedDescription
+                        submissionError = strings.message(for: error)
                     }
                 }
             }) {
@@ -45,7 +45,7 @@ struct AddCommentFormView: View {
                         .tint(theme.accentForeground)
                 } else {
                     Image(systemName: "paperplane.fill")
-                        .font(.system(size: 15))
+                        .scaledFont(15)
                         .foregroundColor(trimmedContent.isEmpty ? theme.textSecondary : theme.accentForeground)
                 }
             }
@@ -61,7 +61,7 @@ struct AddCommentFormView: View {
             get: { submissionError != nil },
             set: { if !$0 { submissionError = nil } }
         )) {
-            Button(strings.cancel, role: .cancel) { submissionError = nil }
+            Button(strings.dismiss, role: .cancel) { submissionError = nil }
         } message: {
             Text(submissionError ?? "")
         }

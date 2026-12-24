@@ -16,6 +16,15 @@ struct RequestCardView: View {
         request.hasVoted ? theme.accentLight : theme.gray100
     }
 
+    private var accessibilityText: String {
+        var parts = [request.title]
+        if !request.isApproved { parts.append(strings.pendingReview) }
+        if request.isApproved, request.status == .roadmap { parts.append(strings.badgePlanned) }
+        parts.append("\(strings.vote): \(request.voteCount)")
+        parts.append(strings.commentsCount.replacingOccurrences(of: "{count}", with: "\(request.commentCount)"))
+        return parts.joined(separator: ", ")
+    }
+
     var body: some View {
         Button(action: onPress) {
             HStack(alignment: .top, spacing: 12) {
@@ -27,10 +36,10 @@ struct RequestCardView: View {
                                 .tint(voteColor)
                         } else {
                             Image(systemName: "chevron.up")
-                                .font(.system(size: 16, weight: .bold))
+                                .scaledFont(16, .bold)
                                 .foregroundColor(voteColor)
                             Text("\(request.voteCount)")
-                                .font(.system(size: 14, weight: .bold))
+                                .scaledFont(14, .bold)
                                 .foregroundColor(voteColor)
                         }
                     }
@@ -45,7 +54,7 @@ struct RequestCardView: View {
                 // Content
                 VStack(alignment: .leading, spacing: 4) {
                     Text(request.title)
-                        .font(.system(size: 16, weight: .semibold))
+                        .scaledFont(16, .semibold)
                         .foregroundColor(theme.text)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,7 +62,7 @@ struct RequestCardView: View {
 
                     if !request.isApproved {
                         Text(strings.pendingReview)
-                            .font(.system(size: 11, weight: .semibold))
+                            .scaledFont(11, .semibold)
                             .foregroundColor(theme.warningText)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 2)
@@ -63,7 +72,7 @@ struct RequestCardView: View {
                             )
                     } else if request.status == .roadmap {
                         Text(strings.badgePlanned)
-                            .font(.system(size: 11, weight: .semibold))
+                            .scaledFont(11, .semibold)
                             .foregroundColor(theme.accent)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 2)
@@ -75,7 +84,7 @@ struct RequestCardView: View {
 
                     if !request.description.isEmpty {
                         Text(request.description)
-                            .font(.system(size: 13))
+                            .scaledFont(13)
                             .foregroundColor(theme.textSecondary)
                             .lineLimit(2)
                             .lineSpacing(2)
@@ -96,10 +105,10 @@ struct RequestCardView: View {
                 // Comment bubble
                 ZStack {
                     Image(systemName: "bubble.right")
-                        .font(.system(size: 30))
+                        .scaledFont(30)
                         .foregroundColor(theme.accent)
                     Text("\(request.commentCount)")
-                        .font(.system(size: 13, weight: .bold))
+                        .scaledFont(13, .bold)
                         .foregroundColor(theme.accent)
                         .offset(y: -3)
                 }
@@ -108,5 +117,13 @@ struct RequestCardView: View {
         }
         .buttonStyle(.plain)
         .opacity(request.isApproved ? 1 : 0.85)
+        // VoiceOver reads the card as one element, so voting is an action on it.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onPress() }
+        .accessibilityAction(named: strings.vote) {
+            if request.isApproved, !isVoting { onToggleVote() }
+        }
     }
 }

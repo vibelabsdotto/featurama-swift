@@ -13,7 +13,7 @@ struct BrandingView: View {
                 )
 
                 Text("Powered by Featurama")
-                    .font(.system(size: 11, weight: .medium))
+                    .scaledFont(11, .medium)
                     .foregroundColor(theme.textSecondary)
             }
             .padding(.horizontal, 14)
