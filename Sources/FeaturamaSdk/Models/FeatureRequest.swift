@@ -44,6 +44,9 @@ public struct FeatureRequest: Codable, Identifiable, Sendable, Equatable {
     /// Whether the current user has voted on this request
     public let hasVoted: Bool
 
+    /// Images attached to the request. Empty for older servers.
+    public let attachments: [Attachment]
+
     public init(
         id: String,
         projectId: String,
@@ -58,7 +61,8 @@ public struct FeatureRequest: Codable, Identifiable, Sendable, Equatable {
         createdAt: Date,
         deviceInfo: DeviceInfoData? = nil,
         isApproved: Bool = true,
-        hasVoted: Bool = false
+        hasVoted: Bool = false,
+        attachments: [Attachment] = []
     ) {
         self.id = id
         self.projectId = projectId
@@ -74,6 +78,7 @@ public struct FeatureRequest: Codable, Identifiable, Sendable, Equatable {
         self.deviceInfo = deviceInfo
         self.isApproved = isApproved
         self.hasVoted = hasVoted
+        self.attachments = attachments
     }
 
     func withVotingState(_ hasVoted: Bool, submitterIdentifier: String? = nil) -> FeatureRequest {
@@ -83,7 +88,7 @@ public struct FeatureRequest: Codable, Identifiable, Sendable, Equatable {
             submitterIdentifier: submitterIdentifier ?? self.submitterIdentifier,
             submitterEmail: submitterEmail, commentCount: commentCount,
             createdAt: createdAt, deviceInfo: deviceInfo, isApproved: isApproved,
-            hasVoted: hasVoted
+            hasVoted: hasVoted, attachments: attachments
         )
     }
 
@@ -103,5 +108,6 @@ public struct FeatureRequest: Codable, Identifiable, Sendable, Equatable {
         deviceInfo = try container.decodeIfPresent(DeviceInfoData.self, forKey: .deviceInfo)
         isApproved = try container.decodeIfPresent(Bool.self, forKey: .isApproved) ?? true
         hasVoted = try container.decodeIfPresent(Bool.self, forKey: .hasVoted) ?? false
+        attachments = try container.decodeIfPresent([Attachment].self, forKey: .attachments) ?? []
     }
 }

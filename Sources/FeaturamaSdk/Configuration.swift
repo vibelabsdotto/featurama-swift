@@ -17,6 +17,11 @@ public struct Configuration: Sendable {
     /// Optional app build override (auto-detected from Bundle if nil)
     public let appBuild: String?
 
+    /// Whether the SDK asks for the push permission right after the first support message
+    /// or feature request. It only does so in apps that forward their APNs device token
+    /// with ``FeaturamaSdk/registerPushToken(_:)``.
+    public let requestsPushPermission: Bool
+
     /// The required prefix for valid API keys
     public static let apiKeyPrefix = "fm_live_"
 
@@ -32,7 +37,8 @@ public struct Configuration: Sendable {
         baseURL: URL = Configuration.defaultBaseURL,
         timeoutInterval: TimeInterval = Configuration.defaultTimeoutInterval,
         appVersion: String? = nil,
-        appBuild: String? = nil
+        appBuild: String? = nil,
+        requestsPushPermission: Bool = true
     ) throws {
         guard apiKey.hasPrefix(Configuration.apiKeyPrefix) else {
             throw FeaturamaSdkError.invalidApiKey
@@ -42,5 +48,6 @@ public struct Configuration: Sendable {
         self.timeoutInterval = timeoutInterval
         self.appVersion = appVersion
         self.appBuild = appBuild
+        self.requestsPushPermission = requestsPushPermission
     }
 }

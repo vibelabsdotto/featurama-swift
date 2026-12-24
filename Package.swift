@@ -18,7 +18,8 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "FeaturamaSdk"
+            name: "FeaturamaSdk",
+            resources: [.process("PrivacyInfo.xcprivacy")]
         ),
         .testTarget(
             name: "FeaturamaSdkTests",

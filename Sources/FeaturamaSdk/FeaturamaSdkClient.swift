@@ -8,18 +8,36 @@ import Foundation
 public final class FeaturamaSdkClient: Sendable {
     let configuration: Configuration
     private let session: URLSession
+    private let uploadSession: URLSession
+    private let userToken: @Sendable () throws -> String
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
     /// Creates a new Featurama SDK client
     /// - Parameter configuration: The SDK configuration
-    public init(configuration: Configuration) {
-        self.configuration = configuration
+    public convenience init(configuration: Configuration) {
+        self.init(configuration: configuration, sessionConfiguration: .default) {
+            try UserTokenProvider.getOrCreate()
+        }
+    }
 
-        let sessionConfig = URLSessionConfiguration.default
+    init(
+        configuration: Configuration,
+        sessionConfiguration sessionConfig: URLSessionConfiguration,
+        userToken: @escaping @Sendable () throws -> String
+    ) {
+        self.configuration = configuration
+        self.userToken = userToken
+
+        // Conversations and signed image URLs do not belong in an on-disk cache.
+        sessionConfig.urlCache = nil
         sessionConfig.timeoutIntervalForRequest = configuration.timeoutInterval
         sessionConfig.timeoutIntervalForResource = configuration.timeoutInterval
         self.session = URLSession(configuration: sessionConfig)
+
+        // Images may take longer than an API call on a slow connection.
+        sessionConfig.timeoutIntervalForResource = max(configuration.timeoutInterval, 300)
+        self.uploadSession = URLSession(configuration: sessionConfig)
 
         self.encoder = JSONEncoder()
 
@@ -67,17 +85,12 @@ public final class FeaturamaSdkClient: Sendable {
     /// Creates a new feature request with automatic device info collection
     public func createRequest(_ createRequest: CreateFeatureRequest) async throws -> FeatureRequest {
         let url = configuration.baseURL.appendingPathComponent("/api/public/requests")
-        var request = buildRequest(url: url, method: "POST")
+        // Only requests with images need the user token.
+        let hasImages = createRequest.attachmentIds?.isEmpty == false
+        var request = try buildRequest(url: url, method: "POST", withUserToken: hasImages)
 
         var input = createRequest
-        var deviceInfo = await MainActor.run { createRequest.deviceInfo ?? DeviceInfoProvider.collect() }
-        if let appVersion = configuration.appVersion {
-            deviceInfo.appVersion = appVersion
-        }
-        if let appBuild = configuration.appBuild {
-            deviceInfo.appBuild = appBuild
-        }
-        input.deviceInfo = deviceInfo
+        input.deviceInfo = await collectDeviceInfo(createRequest.deviceInfo)
 
         request.httpBody = try encoder.encode(input)
         let created: FeatureRequest = try await execute(request)
@@ -194,7 +207,144 @@ public final class FeaturamaSdkClient: Sendable {
         }
     }
 
+    // MARK: - User
+
+    /// Updates what the project knows about the user and links this installation to them.
+    ///
+    /// ``FeaturamaSdk/identify(identifier:isPaying:plan:customerId:name:email:attributes:clearing:)``
+    /// does the same and retries after a failure.
+    public func updateUser(_ input: UpdateUserRequest) async throws -> UserProfile {
+        var request = try buildUserRequest("user", method: "PUT")
+        request.httpBody = try encoder.encode(input)
+        return try await execute(request)
+    }
+
+    // MARK: - Uploads
+
+    /// Requests a one-time upload slot for an image
+    public func createUpload(contentType: String, sizeBytes: Int) async throws -> AttachmentUpload {
+        struct Body: Encodable {
+            let contentType: String
+            let sizeBytes: Int
+        }
+        var request = try buildUserRequest("uploads", method: "POST")
+        request.httpBody = try encoder.encode(Body(contentType: contentType, sizeBytes: sizeBytes))
+        return try await execute(request)
+    }
+
+    /// Uploads image bytes as they are and returns the attachment ID
+    public func uploadImage(_ data: Data, contentType: String) async throws -> String {
+        let upload = try await createUpload(contentType: contentType, sizeBytes: data.count)
+        var request = URLRequest(url: upload.uploadUrl)
+        request.httpMethod = upload.method
+        for (name, value) in upload.headers { request.setValue(value, forHTTPHeaderField: name) }
+
+        let response: URLResponse
+        do {
+            (_, response) = try await uploadSession.upload(for: request, from: data)
+        } catch {
+            throw FeaturamaSdkError.networkError(error)
+        }
+        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(statusCode) else {
+            // The body comes from the storage service and says nothing to a user.
+            throw FeaturamaSdkError.httpError(statusCode: statusCode, message: nil)
+        }
+        return upload.attachmentId
+    }
+
+    // MARK: - Support
+
+    /// Fetches the support conversation of this installation. Never marks messages as read.
+    /// - Parameter cursor: ``SupportConversationPage/cursor`` of an earlier page to load only newer messages.
+    public func getSupportConversation(after cursor: String? = nil) async throws -> SupportConversationPage {
+        var request = try buildUserRequest("support", "conversation", method: "GET")
+        if let cursor, let url = request.url {
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: true)
+            components?.queryItems = [URLQueryItem(name: "after", value: cursor)]
+            // URLQueryItem leaves '+' literal; form-style query parsers read it as a space.
+            let encodedQuery = components?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+            components?.percentEncodedQuery = encodedQuery
+            request.url = components?.url
+        }
+        return try await execute(request)
+    }
+
+    /// Sends a support message. Repeating a `clientMessageId` returns the stored message.
+    public func sendSupportMessage(_ input: SendSupportMessageRequest) async throws -> SupportMessageResult {
+        var request = try buildUserRequest("support", "messages", method: "POST")
+        var input = input
+        input.deviceInfo = await collectDeviceInfo(input.deviceInfo)
+        request.httpBody = try encoder.encode(input)
+        return try await execute(request)
+    }
+
+    /// Marks all developer messages as read
+    public func markSupportRead() async throws {
+        struct Response: Decodable { let unreadCount: Int }
+        var request = try buildUserRequest("support", "read", method: "POST")
+        request.httpBody = Data("{}".utf8)
+        let _: Response = try await execute(request)
+    }
+
+    /// Number of unread developer messages. Zero when the server has no support chat.
+    public func getUnreadSupportCount() async throws -> Int {
+        do {
+            return try await getSupportConversation().conversation?.unreadCount ?? 0
+        } catch FeaturamaSdkError.notFound {
+            return 0
+        } catch FeaturamaSdkError.httpError(statusCode: 403, message: _) {
+            return 0
+        }
+    }
+
+    // MARK: - Push
+
+    /// Registers a push token for this installation
+    public func registerPushToken(_ input: RegisterPushTokenRequest) async throws {
+        var request = try buildUserRequest("push-token", method: "PUT")
+        request.httpBody = try encoder.encode(input)
+        let _: PushTokenResponse = try await execute(request)
+    }
+
+    /// Removes the push token of this installation
+    public func unregisterPushToken(provider: PushProvider = .apns) async throws {
+        var request = try buildUserRequest("push-token", method: "DELETE")
+        request.httpBody = try encoder.encode(["provider": provider])
+        let _: PushTokenResponse = try await execute(request)
+    }
+
     // MARK: - Private Helpers
+
+    private struct PushTokenResponse: Decodable {
+        let registered: Bool
+    }
+
+    /// Request for an endpoint that identifies the installation by its user token
+    private func buildUserRequest(_ components: String..., method: String) throws -> URLRequest {
+        var url = configuration.baseURL.appendingPathComponent("/api/public")
+        for component in components { url.appendPathComponent(component) }
+        return try buildRequest(url: url, method: method, withUserToken: true)
+    }
+
+    private func buildRequest(url: URL, method: String, withUserToken: Bool) throws -> URLRequest {
+        var request = buildRequest(url: url, method: method)
+        if withUserToken {
+            request.setValue(try userToken(), forHTTPHeaderField: "X-Featurama-User-Token")
+        }
+        return request
+    }
+
+    private func collectDeviceInfo(_ provided: DeviceInfoData?) async -> DeviceInfoData {
+        var deviceInfo = await MainActor.run { provided ?? DeviceInfoProvider.collect() }
+        if let appVersion = configuration.appVersion {
+            deviceInfo.appVersion = appVersion
+        }
+        if let appBuild = configuration.appBuild {
+            deviceInfo.appBuild = appBuild
+        }
+        return deviceInfo
+    }
 
     private func resourceURL(_ components: String...) throws -> URL {
         // appendingPathComponent does not escape embedded slashes. Reject them,
