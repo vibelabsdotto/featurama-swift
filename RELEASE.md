@@ -4,6 +4,7 @@
 
 - Du bist auf dem `main` Branch und alles ist gepusht
 - CI ist grün (Build + Tests)
+- Tests im iOS-Simulator sind grün: Scheme `FeaturamaTester` in `test-apps/FeaturamaTesterXcode` (mit Host-App, sonst fehlt der Keychain)
 - [GitHub CLI](https://cli.github.com/) ist installiert und authentifiziert (`gh auth status`)
 
 ## Release-Schritte
