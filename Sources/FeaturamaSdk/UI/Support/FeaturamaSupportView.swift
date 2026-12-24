@@ -265,6 +265,7 @@ struct SupportChatView: View {
                     .textFieldStyle(.plain)
                     .lineLimit(1...5)
                     .focused($isComposing)
+                    .accessibilityLabel(strings.supportPlaceholder)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .frame(minHeight: 44)

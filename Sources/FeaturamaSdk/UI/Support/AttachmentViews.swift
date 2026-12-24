@@ -133,17 +133,24 @@ enum DisplayImage: Identifiable {
         }
     }
 
-    /// Width divided by height, limited so that extreme formats stay usable
-    var aspectRatio: CGFloat {
-        let ratio: CGFloat
+    /// The image, if it is in memory
+    @MainActor
+    var thumbnail: CGImage? {
         switch self {
-        case .remote(let attachment):
-            guard let width = attachment.width, let height = attachment.height, width > 0, height > 0 else { return 1 }
-            ratio = CGFloat(width) / CGFloat(height)
-        case .local(let draft):
-            ratio = CGFloat(draft.preview.width) / CGFloat(max(draft.preview.height, 1))
+        case .remote(let attachment): return RemoteImageStore.shared.thumbnail(for: attachment.id)
+        case .local(let draft): return draft.preview
         }
-        return min(max(ratio, 0.6), 1.8)
+    }
+
+    /// Width divided by height, limited so that extreme formats stay usable. Square until known.
+    @MainActor
+    var aspectRatio: CGFloat {
+        var size = thumbnail.map { ($0.width, $0.height) }
+        if case .remote(let attachment) = self, let width = attachment.width, let height = attachment.height {
+            size = (width, height)
+        }
+        guard let (width, height) = size, width > 0, height > 0 else { return 1 }
+        return min(max(CGFloat(width) / CGFloat(height), 0.6), 1.8)
     }
 }
 
@@ -154,11 +161,12 @@ struct ImageGridView: View {
     let images: [DisplayImage]
 
     @State private var preview: DisplayImage?
+    @State private var loadedRatio: CGFloat?
 
     var body: some View {
         Group {
             if images.count == 1, let image = images.first {
-                button(image).aspectRatio(image.aspectRatio, contentMode: .fit)
+                button(image).aspectRatio(loadedRatio ?? image.aspectRatio, contentMode: .fit)
             } else {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible())], spacing: 4) {
                     ForEach(images) { button($0).aspectRatio(1, contentMode: .fit) }
@@ -182,7 +190,7 @@ struct ImageGridView: View {
         Button { preview = image } label: {
             // The clear color takes the size; the image fills it without changing the layout.
             Color.clear
-                .overlay { ThumbnailView(theme: theme, image: image) }
+                .overlay { ThumbnailView(theme: theme, image: image) { loadedRatio = image.aspectRatio } }
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .contentShape(Rectangle())
         }
@@ -194,16 +202,12 @@ struct ImageGridView: View {
 private struct ThumbnailView: View {
     let theme: FeaturamaTheme
     let image: DisplayImage
+    let onLoad: () -> Void
 
     @State private var loaded: CGImage?
     @State private var hasFailed = false
 
-    private var visible: CGImage? {
-        switch image {
-        case .remote(let attachment): return loaded ?? RemoteImageStore.shared.thumbnail(for: attachment.id)
-        case .local(let draft): return draft.preview
-        }
-    }
+    private var visible: CGImage? { loaded ?? image.thumbnail }
 
     var body: some View {
         ZStack {
@@ -222,6 +226,7 @@ private struct ThumbnailView: View {
             hasFailed = false
             loaded = await RemoteImageStore.shared.loadThumbnail(attachment)
             hasFailed = loaded == nil && !Task.isCancelled
+            if loaded != nil { onLoad() }
         }
     }
 

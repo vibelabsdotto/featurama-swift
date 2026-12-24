@@ -23,6 +23,7 @@ open class FeaturamaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotifica
     ) -> Bool {
         // Must be set before launch finishes, or a tap that starts the app is lost.
         UNUserNotificationCenter.current().delegate = self
+        PushRegistration.shared.usesAppDelegate = true
         // Fetches the device token. This does not show a prompt.
         application.registerForRemoteNotifications()
         return true
@@ -33,6 +34,17 @@ open class FeaturamaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotifica
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
         FeaturamaSdk.registerPushToken(deviceToken)
+    }
+
+    open func application(
+        _ application: UIApplication,
+        didFailToRegisterForRemoteNotificationsWithError error: Error
+    ) {
+        featuramaLog.error("No APNs device token: \(error.localizedDescription, privacy: .public)")
+        // 3000: The app has no push entitlement, so asking for the permission makes no sense.
+        if (error as NSError).domain == NSCocoaErrorDomain, (error as NSError).code == 3000 {
+            PushRegistration.shared.usesAppDelegate = false
+        }
     }
 
     nonisolated open func userNotificationCenter(

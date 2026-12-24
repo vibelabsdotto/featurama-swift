@@ -14,6 +14,8 @@ final class PushRegistration {
     private static let registeredKey = "featurama_push_registered"
 
     private var deviceToken: String?
+    /// Set by `FeaturamaAppDelegate`, which forwards every token.
+    var usesAppDelegate = false
     /// The user wrote something, but the app has not forwarded a token yet.
     private var isWaitingForToken = false
 
@@ -28,13 +30,13 @@ final class PushRegistration {
 
     /// Call after a support message or feature request reached the server.
     ///
-    /// A token that arrives here proves that the app can receive pushes and forwards them to the SDK.
-    /// Without one, the system prompt would have no use.
+    /// Asks for the permission only if the app forwards its token to the SDK. Otherwise no
+    /// notification could arrive, and the system prompt would be wasted.
     func userDidWrite() async {
         #if !os(tvOS)
         guard let client = FeaturamaSdk.shared, client.configuration.requestsPushPermission,
               await authorizationStatus() != .denied else { return }
-        if deviceToken == nil {
+        if deviceToken == nil, !usesAppDelegate {
             isWaitingForToken = true
             #if os(iOS) || os(visionOS)
             UIApplication.shared.registerForRemoteNotifications()
