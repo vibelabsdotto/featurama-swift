@@ -12,7 +12,7 @@ struct FeaturamaRequestListView<Header: View>: View {
     let onRefresh: () async -> Void
     let hasNextPage: Bool
     let onLoadMore: () async -> Void
-    /// First element of the scrolling list. Not shown in loading, error or empty states.
+    /// First element of the list, also above the empty state. Not shown while loading or after an error.
     let header: Header
 
     var body: some View {
@@ -40,16 +40,11 @@ struct FeaturamaRequestListView<Header: View>: View {
             }
             Spacer()
         } else if let items = items, items.isEmpty && !isLoading {
-            Spacer()
-            VStack(spacing: 8) {
-                Text(strings.empty)
-                    .scaledFont(16, .medium)
-                    .foregroundColor(theme.textSecondary)
-                Text(strings.emptyHint)
-                    .scaledFont(14)
-                    .foregroundColor(theme.textSecondary)
+            // Scrolls only if the card and large text need more room.
+            ViewThatFits(in: .vertical) {
+                emptyState
+                ScrollView { emptyState.padding(.bottom, 40) }
             }
-            Spacer()
         } else if let items = items, !items.isEmpty {
             ScrollView {
                 LazyVStack(spacing: 12) {
@@ -80,5 +75,24 @@ struct FeaturamaRequestListView<Header: View>: View {
                 await onRefresh()
             }
         }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 0) {
+            header
+            Spacer(minLength: 24)
+            VStack(spacing: 8) {
+                Text(strings.empty)
+                    .scaledFont(16, .medium)
+                    .foregroundColor(theme.textSecondary)
+                Text(strings.emptyHint)
+                    .scaledFont(14)
+                    .foregroundColor(theme.textSecondary)
+            }
+            .multilineTextAlignment(.center)
+            Spacer(minLength: 24)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 16)
     }
 }

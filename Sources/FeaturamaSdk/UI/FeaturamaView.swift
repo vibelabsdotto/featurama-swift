@@ -72,6 +72,7 @@ public struct FeaturamaView: View {
     // Config
     @State private var config: ProjectConfig? = nil
     @State private var shipped: ShippedReview.Shipped? = nil
+    @State private var didNotifyShipped = false
 
     // Support chat
     @StateObject private var support = SupportChatModel.current()
@@ -125,6 +126,7 @@ public struct FeaturamaView: View {
                 onPress: { handleRequestPress(shipped.request) },
                 onDismiss: { self.shipped = nil }
             )
+            .onAppear { notifyShipped(shipped.request) }
         }
     }
 
@@ -292,7 +294,8 @@ public struct FeaturamaView: View {
             let canNotify = storeURL != nil || onRequestShipped != nil
             if let found = try? await ShippedReview.find(voterId: voterId, canNotify: canNotify) {
                 shipped = found
-                onRequestShipped?(found.request)
+                // With a store link, this waits until the card is on screen.
+                if storeURL == nil { notifyShipped(found.request) }
             }
             await unread
         }
@@ -308,6 +311,14 @@ public struct FeaturamaView: View {
         )) {
             Button(strings.dismiss, role: .cancel) { actionError = nil }
         } message: { Text(actionError ?? "") }
+    }
+
+    /// Uses up the 90 days. The card can appear several times per visit, for example after a tab change.
+    private func notifyShipped(_ request: FeatureRequest) {
+        guard !didNotifyShipped else { return }
+        didNotifyShipped = true
+        ShippedReview.markShown(request.id)
+        onRequestShipped?(request)
     }
 
     // MARK: - Data Loading

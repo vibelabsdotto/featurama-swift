@@ -1,6 +1,6 @@
 # Featurama Swift SDK
 
-Native Swift SDK for [Featurama](https://featurama.io): feature requests and support chat inside your app.
+Native Swift SDK for [Featurama](https://featurama.app): feature requests and support chat inside your app.
 
 Includes drop-in SwiftUI views for requests with voting and comments and for a support chat with images, push notifications, and a full API client. The UI is translated into 11 languages.
 
@@ -283,9 +283,9 @@ FeaturamaView(accentColor: .blue, strings: strings)
 
 Set the App Store link in the project dashboard. `getConfig()` returns it as `reviewLinks.appStoreUrl`. Older servers omit the field.
 
-When a request this device submitted or voted for has moved to Done since the last board visit, the board shows a dismissible card at the top of the list: "Your idea is live", the request title and a "Rate the app" button. The button opens the App Store review page on iOS, macOS and visionOS. Without an App Store link, and on tvOS and watchOS, there is no card. Each request shows the card once, and a device sees at most one card every 90 days. The first board visit only records which requests are already done. Declined requests never trigger it.
+When a request this device submitted or voted for has moved to Done since the last board visit, the board shows a dismissible card at the top of the list, also if the selected tab is empty: "Your idea is live", the request title and a "Rate the app" button. The button opens the App Store review page on iOS, macOS and visionOS. Without an App Store link, and on tvOS and watchOS, there is no card. Each request shows the card once, and a device sees at most one card every 90 days. Both count from the moment the card is on screen. The first board visit only records which requests are already done. Declined requests never trigger it.
 
-The SDK never calls `requestReview`. To use it, pass `onRequestShipped`. It fires under the same rules, also when no store link is set:
+The SDK never calls `requestReview`. To use it, pass `onRequestShipped`. It fires under the same rules when the card appears, or right away when no store link is set:
 
 ```swift
 @Environment(\.requestReview) private var requestReview

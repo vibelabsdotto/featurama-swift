@@ -42,8 +42,8 @@ enum ShippedReview {
 
     /// Compares the Done list with the previous board visit and returns at most one request
     /// this device submitted or voted for. The first visit only records a baseline.
-    /// With `canNotify` false nothing is marked as shown, so the 90-day limit is not used up.
-    static func find(voterId: String, canNotify: Bool, now: Date = Date()) async throws -> Shipped? {
+    /// The request is offered again on the next visit until `markShown` is called.
+    static func find(voterId: String, canNotify: Bool) async throws -> Shipped? {
         var done: [FeatureRequest] = []
         for page in 1...maxPages {
             let response = try await FeaturamaSdk.getRequests(
@@ -52,13 +52,16 @@ enum ShippedReview {
             done += response.items
             if !response.hasNextPage || response.items.isEmpty { break }
         }
-        done = done.filter { $0.status == .done }
-        let doneIds = done.map(\.id)
+        return pick(from: done.filter { $0.status == .done }, voterId: voterId, canNotify: canNotify)
+    }
 
-        guard let data = UserDefaults.standard.data(forKey: storageKey),
-              let previous = try? JSONDecoder().decode(State.self, from: data)
-        else {
-            save(State(knownDoneIds: merge([], doneIds), shownIds: [], lastShownAt: nil))
+    static func pick(
+        from done: [FeatureRequest], voterId: String, canNotify: Bool,
+        now: Date = Date(), defaults: UserDefaults = .standard
+    ) -> Shipped? {
+        let doneIds = done.map(\.id)
+        guard let previous = load(defaults) else {
+            save(State(knownDoneIds: merge([], doneIds), shownIds: [], lastShownAt: nil), defaults)
             return nil
         }
 
@@ -72,11 +75,20 @@ enum ShippedReview {
         let shipped = allowed ? (candidates.first(where: \.isOwn) ?? candidates.first) : nil
 
         save(State(
-            knownDoneIds: merge(previous.knownDoneIds, doneIds),
-            shownIds: shipped.map { merge(previous.shownIds, [$0.request.id]) } ?? previous.shownIds,
-            lastShownAt: shipped == nil ? previous.lastShownAt : now
-        ))
+            knownDoneIds: merge(previous.knownDoneIds, doneIds.filter { $0 != shipped?.request.id }),
+            shownIds: previous.shownIds,
+            lastShownAt: previous.lastShownAt
+        ), defaults)
         return shipped
+    }
+
+    /// Call when the card is on screen or the callback ran. Starts the 90 days.
+    static func markShown(_ requestId: String, now: Date = Date(), defaults: UserDefaults = .standard) {
+        guard var state = load(defaults) else { return }
+        state.knownDoneIds = merge(state.knownDoneIds, [requestId])
+        state.shownIds = merge(state.shownIds, [requestId])
+        state.lastShownAt = now
+        save(state, defaults)
     }
 
     private static func merge(_ previous: [String], _ added: [String]) -> [String] {
@@ -85,9 +97,13 @@ enum ShippedReview {
         return Array(merged.suffix(maxStoredIds))
     }
 
-    private static func save(_ state: State) {
+    private static func load(_ defaults: UserDefaults) -> State? {
+        defaults.data(forKey: storageKey).flatMap { try? JSONDecoder().decode(State.self, from: $0) }
+    }
+
+    private static func save(_ state: State, _ defaults: UserDefaults) {
         if let data = try? JSONEncoder().encode(state) {
-            UserDefaults.standard.set(data, forKey: storageKey)
+            defaults.set(data, forKey: storageKey)
         }
     }
 }

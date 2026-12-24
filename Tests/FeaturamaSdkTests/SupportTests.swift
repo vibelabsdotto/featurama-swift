@@ -91,6 +91,10 @@ final class SupportTests: XCTestCase {
     // MARK: Identity
 
     func testUserTokenIsPersistedInKeychain() throws {
+        #if targetEnvironment(simulator)
+        // Simulator tests without a host app have no Keychain. The FeaturamaTester scheme runs them in one.
+        try XCTSkipIf(Bundle.main.bundleIdentifier == "com.apple.dt.xctest.tool")
+        #endif
         let service = "featurama.tests.\(UUID().uuidString)"
         defer { SecItemDelete(UserTokenProvider.query(service: service) as CFDictionary) }
         let token = try UserTokenProvider.load(service: service)
@@ -109,6 +113,34 @@ final class SupportTests: XCTestCase {
         XCTAssertEqual(json["email"] as? String, "a@b.c")
         XCTAssertNil(json["name"])
         XCTAssertEqual(first.merging(UpdateUserRequest(identifier: "other")).isPaying, nil)
+    }
+
+    // MARK: Review card
+
+    func testReviewCardIsOfferedUntilItWasVisible() throws {
+        let suite = "featurama.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func done(_ id: String) -> FeatureRequest {
+            FeatureRequest(
+                id: id, projectId: "p", title: id, description: "", status: .done, source: .sdk, voteCount: 1,
+                submitterIdentifier: "me", submitterEmail: nil, commentCount: 0, createdAt: Date(),
+                deviceInfo: nil, isApproved: true
+            )
+        }
+        func pick(_ ids: [String], daysLater: Double = 0) -> String? {
+            ShippedReview.pick(
+                from: ids.map(done), voterId: "me", canNotify: true,
+                now: Date().addingTimeInterval(daysLater * 86_400), defaults: defaults
+            )?.request.id
+        }
+        XCTAssertNil(pick(["a"]), "The first visit only records a baseline")
+        XCTAssertEqual(pick(["a", "b"]), "b")
+        XCTAssertEqual(pick(["a", "b"]), "b", "The card was never on screen")
+        ShippedReview.markShown("b", defaults: defaults)
+        XCTAssertNil(pick(["a", "b"], daysLater: 91))
+        XCTAssertNil(pick(["a", "b", "c"], daysLater: 89))
+        XCTAssertEqual(pick(["a", "b", "c", "d"], daysLater: 91), "d")
     }
 
     // MARK: Push
